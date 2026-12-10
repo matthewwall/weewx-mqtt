@@ -432,6 +432,30 @@ class MQTTThread(weewx.restx.RESTThread):
         self.mc = None
         self.mc_try_time = 0
 
+    def run(self):
+        # make sure the paho client (network thread and sockets) is released
+        # when this thread exits, e.g. when weewxd restarts the engine after
+        # a driver error.  otherwise every engine restart leaks one client.
+        try:
+            super(MQTTThread, self).run()
+        finally:
+            self.close_mqtt_client()
+
+    def close_mqtt_client(self):
+        mc = self.mc
+        self.mc = None
+        if mc is None:
+            return
+        try:
+            mc.disconnect()
+        except Exception as e:
+            logdbg("disconnect failed: %s" % e)
+        try:
+            mc.loop_stop()
+        except Exception as e:
+            logdbg("loop_stop failed: %s" % e)
+        loginf('client closed for %s' % _obfuscate_password(self.server_url))
+
     def get_mqtt_client(self):
         if self.mc:
             return
